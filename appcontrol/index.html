@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="UTF-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+	<title>tr('AppControl')</title>
+	<link rel="icon" type="image/svg+xml" href="resources/icon.svg" />
+	<link rel="stylesheet" href="styles/widget.css" />
+
+	<meta name="x-icue-property" content="acView" data-label="tr('Show')" data-type="combobox" data-default="'graph'" data-values="[{'key':'graph','value':tr('Graph')},{'key':'graph-apps','value':tr('Graph and apps')},{'key':'apps','value':tr('Apps')},{'key':'events','value':tr('Events')}]" />
+	<meta name="x-icue-property" content="acMetric" data-label="tr('Metric')" data-type="combobox" data-default="'cpu'" data-values="[{'key':'cpu','value':tr('CPU')},{'key':'memory','value':tr('Memory')},{'key':'disk','value':tr('Disk')},{'key':'gpu','value':tr('GPU')},{'key':'network','value':tr('Network')},{'key':'temperature','value':tr('Temperature')}]" />
+	<meta name="x-icue-property" content="acSpan" data-label="tr('Graph shows the last')" data-type="combobox" data-default="'5'" data-values="[{'key':'5','value':tr('5 minutes')},{'key':'4','value':tr('4 minutes')},{'key':'3','value':tr('3 minutes')},{'key':'2','value':tr('2 minutes')},{'key':'1','value':tr('1 minute')}]" />
+	<meta name="x-icue-property" content="acGpu" data-label="tr('GPU shown')" data-type="combobox" data-default="'auto'" data-values="[{'key':'auto','value':tr('First available')},{'key':'1','value':tr('GPU 1')},{'key':'2','value':tr('GPU 2')},{'key':'3','value':tr('GPU 3')},{'key':'4','value':tr('GPU 4')}]" />
+	<meta name="x-icue-property" content="acNetSplit" data-label="tr('Separate download and upload')" data-type="switch" data-default="false" />
+	<meta name="x-icue-property" content="acSort" data-label="tr('Rank apps by')" data-type="combobox" data-default="'auto'" data-values="[{'key':'auto','value':tr('Same as metric')},{'key':'cpu','value':tr('CPU')},{'key':'memory','value':tr('Memory')},{'key':'disk','value':tr('Disk')},{'key':'network','value':tr('Network')},{'key':'gpu','value':tr('GPU')}]" />
+	<meta name="x-icue-property" content="acEvents" data-label="tr('Events shown')" data-type="combobox" data-default="'alerts'" data-values="[{'key':'alerts','value':tr('Alerts')},{'key':'launches','value':tr('App launches')},{'key':'all','value':tr('All activity')}]" />
+
+	<meta name="x-icue-property" content="acUrl" data-label="tr('Address')" data-type="textfield" data-default="'http://localhost:19780'" />
+	<meta name="x-icue-property" content="acToken" data-label="tr('Access code')" data-type="textfield" data-default="''" />
+
+	<meta name="x-icue-property" content="textColor" data-label="tr('Text Color')" data-type="color" data-default="'#ffffff'" />
+	<meta name="x-icue-property" content="accentColor" data-label="tr('Accent Color')" data-type="color" data-default="'#8084fa'" />
+	<meta name="x-icue-property" content="backgroundColor" data-label="tr('Background Color')" data-type="color" data-default="'#15232d'" />
+	<meta name="x-icue-property" content="transparency" data-label="tr('Background Transparency')" data-type="slider" data-default="100" data-min="0" data-max="100" data-step="1" data-unit-label="'%'" />
+
+	<script id="x-icue-groups" type="application/json">
+	[
+		{ "title": "tr('AppControl')", "properties": ["acView", "acMetric", "acSpan", "acGpu", "acNetSplit", "acSort", "acEvents"] },
+		{ "title": "tr('Connection')", "properties": ["acUrl", "acToken"], "info": "tr('Copy both from AppControl: Settings, AI Assistant Integration, with Enable Local AI queries turned on.')" },
+		{ "title": "tr('Widget Personalization')", "properties": ["textColor", "accentColor", "backgroundColor", "transparency"] }
+	]
+	</script>
+</head>
+<body>
+	<div class="bg"></div>
+
+	<div class="widget" id="w-root" data-view="graph" data-state="connecting" data-covered="0">
+		<div class="head">
+			<span class="title" id="w-title"></span>
+			<span class="subtitle" id="w-subtitle"></span>
+			<span class="status"><span class="dot"></span><span id="w-status-text"></span></span>
+			<span class="value" id="w-value"></span>
+		</div>
+
+		<div class="body">
+			<div class="chart-col">
+				<div class="chart-wrap"><canvas id="w-chart"></canvas></div>
+				<div class="legend" id="w-legend"></div>
+			</div>
+			<div class="list" id="w-apps"></div>
+			<div class="list" id="w-events"></div>
+		</div>
+
+		<div class="overlay">
+			<div class="overlay-msg" id="w-overlay-msg"></div>
+			<div class="overlay-hint" id="w-overlay-hint"></div>
+		</div>
+	</div>
+
+	<div class="ruler" id="w-ruler"></div>
+
+	<script>
+		// iCUE looks for this bare assignment.
+		function onIcueDataUpdated() { window.dispatchEvent(new Event('icue-data')); }
+		function onIcueInitialized() { window.dispatchEvent(new Event('icue-ready')); }
+		icueEvents = { onDataUpdated: onIcueDataUpdated, onICUEInitialized: onIcueInitialized };
+	</script>
+	<script type="module">
+		import { start } from "./modules/main.mjs";
+		start();
+	</script>
+</body>
+</html>
