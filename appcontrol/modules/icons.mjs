@@ -62,3 +62,9 @@ export function iconFor(id, cssPx) {
 	trim();
 	return img;
 }
+
+// A copy, for a list that shows one app in several rows. Null until the icon has loaded.
+export function iconCopy(id, cssPx) {
+	const img = iconFor(id, cssPx);
+	return img?.dataset.ready ? img.cloneNode() : null;
+}

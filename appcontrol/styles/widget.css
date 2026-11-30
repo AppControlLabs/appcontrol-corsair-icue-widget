@@ -381,24 +381,71 @@ canvas {
 	font-weight: 500;
 }
 
-.event-type {
-	flex: 0 0 auto;
-	font-size: var(--font-small);
-	color: var(--text-2);
-	white-space: nowrap;
-}
-
-.event .row-name { flex: 1 1 auto; }
-
 .event-time {
 	flex: 0 0 auto;
-	font-size: var(--font-small);
+	width: calc(var(--u) * 9.5);
 	color: var(--text-3);
 	font-variant-numeric: tabular-nums;
 	white-space: nowrap;
 }
 
-.event[data-urgent="1"] .event-type { color: var(--warn); }
+.event .row-name,
+.log .row-name {
+	flex: 0 1 auto;
+	max-width: 100%;
+}
+
+.event-desc {
+	flex: 0 0 auto;
+	max-width: 50%;
+	color: var(--text-3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* A coloured tile with the event's glyph on it. */
+.event-icon {
+	flex: 0 0 auto;
+	display: grid;
+	place-items: center;
+	width: calc(var(--u) * 5);
+	height: calc(var(--u) * 5);
+	color: var(--text-3);
+}
+
+/* The tile fills its box exactly, and a box that falls between pixels would shave its edge. */
+.event-icon svg { grid-area: 1 / 1; display: block; overflow: visible; }
+.event-icon-tile { width: 100%; height: 100%; }
+.event-icon-glyph { color: #ffffff; }
+
+.tone-blue { color: #8596ff; }
+.tone-green { color: #03c650; }
+.tone-red { color: #ff706c; }
+.tone-orange { color: #ff8b5e; }
+.tone-launch { color: color-mix(in srgb, var(--accent-color) 28%, transparent); }
+.tone-launch .event-icon-glyph { color: var(--accent-color); }
+.tone-quiet { color: color-mix(in srgb, var(--text-color) 14%, transparent); }
+.tone-quiet .event-icon-glyph { color: var(--text-3); }
+
+/* The Activity view: a line per process start or exit. */
+.log {
+	gap: calc(var(--u) * 1.8);
+	font-size: calc(var(--u) * 3.3);
+}
+
+.log .event-icon,
+.log .row-icon {
+	width: calc(var(--u) * 4.2);
+	height: calc(var(--u) * 4.2);
+}
+
+.log-time {
+	flex: 0 0 auto;
+	color: var(--text-3);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
 
 /* Reduced motion. */
 @media (prefers-reduced-motion: reduce) {
@@ -410,10 +457,13 @@ canvas {
 .widget[data-view="graph"] .list,
 .widget[data-view="apps"] .chart-col,
 .widget[data-view="events"] .chart-col,
+.widget[data-view="activity"] .chart-col,
 .widget[data-view="graph-apps"] #w-events,
 .widget[data-view="apps"] #w-events,
 .widget[data-view="events"] #w-apps,
-.widget[data-view="events"] .value { display: none; }
+.widget[data-view="activity"] #w-apps,
+.widget[data-view="events"] .value,
+.widget[data-view="activity"] .value { display: none; }
 
 /* Chart above the list; side by side in a wide slot. */
 .widget[data-view="graph-apps"] .chart-col {

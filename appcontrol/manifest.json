@@ -3,7 +3,7 @@
 	"id": "com.appcontrol.monitor",
 	"name": "AppControl",
 	"description": "Live AppControl activity on your Xeneon Edge: a system graph, the busiest apps, and security events, streamed from the AppControl service on this PC.",
-	"version": "0.3.0",
+	"version": "1.0.1",
 	"preview_icon": "resources/icon.svg",
 	"min_app_version": "5.52",
 	"min_framework_version": "1.9.0",

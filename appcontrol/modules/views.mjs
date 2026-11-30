@@ -6,12 +6,13 @@ import {
 import {
 	APP_SORTS, SYSTEM_TOTALS, resolveMetric, resolveSort, gpuShown, gpuLoadOf,
 } from './metrics.mjs';
-import { ago, eventLabel, degrees, fromCelsius, percent } from './format.mjs';
+import { clockTime, eventTime, degrees, fromCelsius, percent } from './format.mjs';
 import { displayName, publisherFor, loadBinaryMeta, onNamesResolved } from './binaries.mjs';
 import { seriesColor, graphColors } from './theme.mjs';
 import { createChart } from './chart.mjs';
 import { createRowList, measure } from './rows.mjs';
-import { iconFor, forgetMissingIcons } from './icons.mjs';
+import { iconFor, iconCopy, forgetMissingIcons } from './icons.mjs';
+import { eventIcon, activityIcon, eventSubject, eventDescription } from './events.mjs';
 import { EVENT_LIMIT, MAX_APPS } from './settings.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -57,10 +58,15 @@ const EVENT_SETS = {
 	launches: { label: 'App launches', types: ['CreateProcess', 'BlockProcess'] },
 	all: { label: 'All activity', types: [] },
 };
-const URGENT = new Set(['BlockProcess', 'ThreatDetected', 'CriticalTemperature', 'BinaryHashChanged']);
+
+// What the Activity view lists.
+const ACTIVITY = ['CreateProcess', 'TerminateProcess', 'BlockProcess'];
 
 // List geometry in layout units (--u).
 const LIST = { rowU: 8, colU: 76, gapU: 4 };
+const EVENT_LIST = { rowU: 8, colU: 100, gapU: 5 };
+// One column, as a log reads.
+const LOG_LIST = { rowU: 6.2, colU: 100000, gapU: 0 };
 // Matches .row-icon.
 const ICON_U = 5;
 const MIN_APPS = 12;
@@ -116,21 +122,45 @@ function createAppRow() {
 	return row;
 }
 
-function createEventRow() {
+// Time, event icon, app icon, name and publisher, then the description. The publisher
+// gives way first.
+function createEventRow(e) {
 	const row = el('div', 'row event');
-	row.refs = {
-		type: el('span', 'event-type'),
-		name: el('span', 'row-name'),
+	const refs = {
 		time: el('span', 'event-time'),
+		app: el('span', 'row-icon'),
+		name: el('span', 'row-name'),
+		pub: el('span', 'row-pub'),
+		desc: el('span', 'event-desc'),
 	};
-	row.append(row.refs.type, row.refs.name, row.refs.time);
+	const text = el('span', 'row-text');
+	text.append(refs.name, refs.pub);
+	row.append(refs.time, eventIcon(e.event_type), refs.app, text, refs.desc);
+	row.refs = refs;
 	return row;
 }
 
-function eventSubject(e) {
-	const file = e.binary?.name || e.binary?.filename?.split('\\').pop();
-	if (e.binary_id > 0 || file) return displayName(e.binary_id > 0 ? e.binary_id : null, file);
-	return e.binary?.name ?? '';
+function createActivityRow(e) {
+	const row = el('div', 'row log');
+	const refs = {
+		time: el('span', 'log-time'),
+		app: el('span', 'row-icon'),
+		name: el('span', 'row-name'),
+		pub: el('span', 'row-pub'),
+	};
+	const text = el('span', 'row-text');
+	text.append(refs.name, refs.pub);
+	row.append(refs.time, activityIcon(e.event_type), refs.app, text);
+	row.refs = refs;
+	return row;
+}
+
+// One app can be in several rows, so each gets a copy of its icon.
+function showAppIcon(slot, binaryId, unit) {
+	slot.hidden = binaryId == null;
+	if (binaryId == null || slot.firstChild) return;
+	const icon = iconCopy(binaryId, ICON_U * unit);
+	if (icon) slot.append(icon);
 }
 
 // The unit gets its own element so it can be set smaller.
@@ -197,6 +227,7 @@ export function mount(s) {
 	setState(STATE.CONNECTING);
 
 	if (view === 'events') mountEvents();
+	else if (view === 'activity') mountActivity();
 	else mountMonitor();
 	return { destroy };
 
@@ -380,15 +411,63 @@ export function mount(s) {
 		})();
 	}
 
+	// History and the stream as one list, oldest first; rows are merged, never replaced.
+	function eventFeed(filters, onChange) {
+		const rows = [];
+		const known = new Set();
+		let nextKey = 1;
+		// Events carry no id of their own.
+		const signature = (row) => `${row.timestamp}|${row.event_type}|${row.binary_id}|${row.parent_binary_id}`;
+
+		function merge(batch) {
+			let added = false;
+			for (const row of batch) {
+				const sig = signature(row);
+				if (known.has(sig)) continue;
+				row.key = nextKey++;
+				known.add(sig);
+				rows.push(row);
+				added = true;
+			}
+			if (!added) return;
+			rows.sort((a, b) => a.timestamp - b.timestamp || a.key - b.key);
+			for (const old of rows.splice(0, Math.max(0, rows.length - EVENT_LIMIT))) known.delete(signature(old));
+		}
+
+		async function backfill() {
+			const batch = await fetchHistory(EVENT_LIMIT, filters);
+			if (dead) return;
+			merge(batch);
+			gotData();
+			onChange();
+		}
+
+		// Opened before history is read, so no event falls between the two.
+		const stream = openStream('/api/v1/events/stream', filters, {
+			onState: setState,
+			onReopen: () => backfill().catch(() => {}),
+			events: {
+				history: (row) => { gotData(); merge([row]); onChange(); },
+				// Sent when a burst exceeded the service's per-tick cap.
+				dropped: (d) => {
+					merge([{
+						timestamp: Date.now(),
+						event_type: 'Gap',
+						binary: { name: `${d.max_dropped} earlier event(s) not shown` },
+					}]);
+					onChange();
+				},
+			},
+		});
+		cleanup.push(() => stream.close());
+		backfill().catch(() => {});
+		return rows;
+	}
+
 	function mountEvents() {
 		const set = EVENT_SETS[s.events] ?? EVENT_SETS.alerts;
 		const filters = set.types.length ? { event_type: set.types.join(',') } : {};
 		const listEl = $('w-events');
-		const events = [];
-		let stream = null;
-		// Events carry no id of their own.
-		let nextKey = 1;
-		const keyed = (row) => { row.key = nextKey++; return row; };
 
 		$('w-title').textContent = 'Events';
 		$('w-subtitle').textContent = set.label;
@@ -397,79 +476,87 @@ export function mount(s) {
 			create: createEventRow,
 			// Newest first.
 			enterFrom: -1,
-			update(row, e) {
+			update(row, e, g) {
 				const r = row.refs;
-				if (URGENT.has(e.event_type)) row.dataset.urgent = '1';
-				setText(r.type, eventLabel(e.event_type));
-				setText(r.name, eventSubject(e));
-				setText(r.time, ago(e.timestamp, Date.now()));
+				const subject = eventSubject(e);
+				setText(r.time, eventTime(e.timestamp));
+				showAppIcon(r.app, subject.binaryId, g.unit);
+				setText(r.name, subject.name);
+				setText(r.pub, subject.publisher);
+				setText(r.desc, eventDescription(e));
 			},
 		});
 		cleanup.push(() => list.clear());
 
 		function paint() {
 			if (dead) return;
-			const g = measure(listEl, unitPx(), LIST);
+			const g = measure(listEl, unitPx(), EVENT_LIST);
 			list.render(events.slice(-g.count).reverse(), e => e.key, g);
 			if (events.length) delete listEl.dataset.empty;
 			else listEl.dataset.empty = 'Nothing yet';
 		}
 
-		const signature = (row) => `${row.timestamp}|${row.event_type}|${row.binary_id}|${row.parent_binary_id}`;
+		const events = eventFeed(filters, paint);
 
-		// History and the stream can each hold what the other has, so rows are merged, never replaced.
-		function merge(rows) {
-			const have = new Set(events.map(signature));
-			let added = false;
-			for (const row of rows) {
-				if (have.has(signature(row))) continue;
-				have.add(signature(row));
-				events.push(keyed(row));
-				added = true;
-			}
-			if (!added) return;
-			events.sort((a, b) => a.timestamp - b.timestamp || a.key - b.key);
-			if (events.length > EVENT_LIMIT) events.splice(0, events.length - EVENT_LIMIT);
-		}
-
-		function add(row) {
-			merge([row]);
-			paint();
-		}
-
-		async function backfill() {
-			const rows = await fetchHistory(EVENT_LIMIT, filters);
-			if (dead) return;
-			merge(rows);
-			gotData();
-			paint();
-		}
-
-		cleanup.push(() => stream?.close());
 		cleanup.push(onNamesResolved(paint));
 		addEventListener('resize', paint);
 		cleanup.push(() => removeEventListener('resize', paint));
 
-		// Relative times go stale on an idle page.
+		// An icon arrives after the row that wants it.
 		const tick = setInterval(paint, 5000);
 		cleanup.push(() => clearInterval(tick));
 
-		// Opened before history is read, so no event falls between the two.
 		paint();
-		stream = openStream('/api/v1/events/stream', filters, {
-			onState: setState,
-			onReopen: () => backfill().catch(() => {}),
-			events: {
-				history: (row) => { gotData(); add(row); },
-				// Sent when a burst exceeded the service's per-tick cap.
-				dropped: (d) => add({
-					timestamp: Date.now(),
-					event_type: 'Gap',
-					binary: { name: `${d.max_dropped} earlier event(s) not shown` },
-				}),
+		loadBinaryMeta().then(paint);
+	}
+
+	// A running log of process starts and exits, newest at the bottom.
+	function mountActivity() {
+		const filters = { event_type: ACTIVITY.join(',') };
+		const listEl = $('w-events');
+		let timer = 0;
+
+		$('w-title').textContent = 'Activity';
+		$('w-subtitle').textContent = 'Process starts and exits';
+
+		const list = createRowList(listEl, {
+			create: createActivityRow,
+			enterFrom: 1,
+			leaveTo: -1,
+			update(row, e, g) {
+				const r = row.refs;
+				const subject = eventSubject(e);
+				setText(r.time, clockTime(e.timestamp));
+				showAppIcon(r.app, subject.binaryId, g.unit);
+				setText(r.name, subject.name);
+				setText(r.pub, subject.publisher);
 			},
 		});
-		loadBinaryMeta().then(paint);
-		backfill().catch(() => {});
+		cleanup.push(() => list.clear());
+
+		function paint() {
+			timer = 0;
+			if (dead) return;
+			const g = measure(listEl, unitPx(), LOG_LIST);
+			list.render(events.slice(-g.count), e => e.key, g);
+			if (events.length) delete listEl.dataset.empty;
+			else listEl.dataset.empty = 'Waiting for activity';
+		}
+
+		// A burst of launches repaints at most four times a second.
+		const schedule = () => { if (!timer) timer = setTimeout(paint, 250); };
+		cleanup.push(() => clearTimeout(timer));
+		// An icon arrives after the row that wants it.
+		const tick = setInterval(schedule, 5000);
+		cleanup.push(() => clearInterval(tick));
+
+		const events = eventFeed(filters, schedule);
+
+		cleanup.push(onNamesResolved(schedule));
+		addEventListener('resize', schedule);
+		cleanup.push(() => removeEventListener('resize', schedule));
+
+		paint();
+		loadBinaryMeta().then(schedule);
 	}
 }

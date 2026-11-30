@@ -5,7 +5,7 @@ export const EVENT_LIMIT = 200;
 // The service caps top_n at 50.
 export const MAX_APPS = 50;
 
-export const VIEWS = ['graph', 'graph-apps', 'apps', 'events'];
+export const VIEWS = ['graph', 'graph-apps', 'apps', 'events', 'activity'];
 export const EVENT_SETS = ['alerts', 'launches', 'all'];
 
 const query = new URLSearchParams(location.search);

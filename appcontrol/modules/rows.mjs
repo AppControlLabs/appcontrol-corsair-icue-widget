@@ -19,8 +19,9 @@ export function measure(el, unit, { rowU, colU, gapU }) {
 	};
 }
 
-// enterFrom: 1 slides a new row up from below, -1 down from above.
-export function createRowList(el, { create, update, enterFrom = 1 }) {
+// enterFrom: 1 slides a new row up from below, -1 down from above. leaveTo: 1 drops a
+// row downwards, -1 upwards.
+export function createRowList(el, { create, update, enterFrom = 1, leaveTo = 1 }) {
 	const live = new Map();   // key -> { node, col, x, y }
 	let populated = false;
 
@@ -70,7 +71,7 @@ export function createRowList(el, { create, update, enterFrom = 1 }) {
 			if (seen.has(key)) continue;
 			live.delete(key);
 			e.node.classList.add('leaving');
-			place(e, e.x, e.y + g.rowH);
+			place(e, e.x, e.y + leaveTo * g.rowH);
 			e.node.style.opacity = '0';
 			setTimeout(() => e.node.remove(), LEAVE_MS);
 		}

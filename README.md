@@ -18,6 +18,10 @@
   <img src="img/xeneon-edge.png" alt="Two AppControl widgets on a Xeneon Edge: network traffic, and CPU with the busiest apps" />
 </p>
 
+<p align="center">
+  <img src="img/xeneon-edge-2.png" alt="Three AppControl widgets on a Xeneon Edge: a CPU graph, the event list, and the activity log" />
+</p>
+
 ## Prerequisites
 
 - [AppControl 2.0](https://www.appcontrol.com) Pro+ with **Enable Local AI queries** turned on
@@ -34,7 +38,7 @@
 
 | Setting | Options |
 |---------|---------|
-| Show | Graph, Graph and apps, Apps, Events |
+| Show | Graph, Graph and apps, Apps, Events, Activity log |
 | Metric | CPU, Memory, Disk, GPU, Network, Temperature |
 | Graph shows the last | 1 to 5 minutes |
 | GPU shown | First available, or GPU 1 to 4 |

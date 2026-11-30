@@ -85,6 +85,17 @@ export function displayName(binaryId, fallbackName) {
 	return fallbackName || (binaryId != null ? `binary ${binaryId}` : 'Unknown');
 }
 
+// Empty until the name is known.
+export function knownName(binaryId) {
+	const m = meta.get(binaryId);
+	if (m) return m.description || m.name || '';
+	if (binaryId >= 0) {
+		unknown.add(binaryId);
+		scheduleUnknownFetch();
+	}
+	return '';
+}
+
 export function publisherFor(binaryId) {
 	return meta.get(binaryId)?.publisher ?? '';
 }

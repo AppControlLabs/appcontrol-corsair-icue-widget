@@ -70,12 +70,13 @@ export function shortTime(ms) {
 	return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function ago(ms, now) {
-	const s = Math.max(0, Math.round(((now ?? Date.now()) - ms) / 1000));
-	if (s < 60) return `${s}s`;
-	if (s < 3600) return `${Math.floor(s / 60)}m`;
-	if (s < 86400) return `${Math.floor(s / 3600)}h`;
-	return `${Math.floor(s / 86400)}d`;
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+// The time of day for today's events, the date for older ones.
+export function eventTime(ms) {
+	const d = new Date(ms);
+	if (d.toDateString() === new Date().toDateString()) return shortTime(ms);
+	return `${d.getDate()} ${MONTHS[d.getMonth()]}`;
 }
 
 // EventType_BlockedProcessCreate -> Blocked Process Create
